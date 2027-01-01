@@ -1,0 +1,2 @@
+textual==8.2.8
+minecraft-launcher-lib==8.0

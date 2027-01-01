@@ -1,0 +1,9 @@
+{
+  "username": "Player",
+  "ram_mb": 2048,
+  "resolution_width": 1280,
+  "resolution_height": 720,
+  "fullscreen": false,
+  "hide_on_launch": true,
+  "selected_version": "1.21"
+}

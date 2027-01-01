@@ -1,0 +1,84 @@
+name: Build installers
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: mcli-windows-installer
+            artifact_path: dist/mcli-windows-installer.exe
+          - os: ubuntu-latest
+            artifact: mcli-linux-installer
+            artifact_path: dist/mcli-linux.tar.gz
+          - os: macos-latest
+            artifact: mcli-macos-installer
+            artifact_path: dist/mcli-macos.pkg
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build executable
+        run: pyinstaller --onefile --console --name mcli main.py
+
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = (Get-Location).Path
+          iscc "/DMySourceDir=$root\dist" "/DMyOutputDir=$root\dist" installer\windows.iss
+
+      - name: Build Linux installer
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/linux-staging
+          cp dist/mcli dist/linux-staging/mcli
+          cp installer/linux/install.sh dist/linux-staging/install.sh
+          cp installer/linux/uninstall.sh dist/linux-staging/uninstall.sh
+          cp installer/linux/README.txt dist/linux-staging/README.txt
+          chmod 755 dist/linux-staging/mcli dist/linux-staging/install.sh dist/linux-staging/uninstall.sh
+          chmod 644 dist/linux-staging/README.txt
+          tar -czf dist/mcli-linux.tar.gz -C dist/linux-staging mcli install.sh uninstall.sh README.txt
+
+      - name: Build macOS installer
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist/macos-root
+          cp dist/mcli dist/macos-root/mcli
+          chmod 755 dist/macos-root/mcli
+          pkgbuild --root dist/macos-root --identifier com.mcli.launcher --version 1.0.0 --install-location /usr/local/bin --ownership recommended dist/mcli-macos.pkg
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
